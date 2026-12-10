@@ -1,0 +1,48 @@
+# Rust
+/target/
+**/target/
+
+# Node / Tauri
+node_modules/
+/.pnpm-store/
+app/dist/
+app/src-tauri/target/
+*.log
+
+# Build outputs
+/dist/
+/release/
+*.exe
+*.msi
+*.msix
+*.dmg
+*.pkg
+*.AppImage
+*.deb
+*.rpm
+*.apk
+*.aab
+*.ipa
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Secrets / local config
+.env
+.env.*
+*.local.json
+!*.example.json
+
+# Test artifacts
+/coverage/
+/test-results/
+/tests/tmp/
+
+# Local data
+*.db
+*.sqlite
+*.sqlite3

@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        if: hashFiles('Cargo.toml') != ''
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        if: hashFiles('Cargo.toml') != ''
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo test --workspace
+
+  app:
+    name: App (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        if: hashFiles('app/package.json') != ''
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+          run_install: false
+
+      - name: Setup Node
+        if: hashFiles('app/package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install dependencies
+        if: hashFiles('app/package.json') != ''
+        run: pnpm -C app install --frozen-lockfile
+
+      - name: Lint
+        if: hashFiles('app/package.json') != ''
+        run: pnpm -C app lint
+
+      - name: Test
+        if: hashFiles('app/package.json') != ''
+        run: pnpm -C app test
+
+      - name: Build
+        if: hashFiles('app/package.json') != ''
+        run: pnpm -C app build
+
+      - name: Install Linux Tauri system dependencies
+        if: runner.os == 'Linux' && hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config \
+            libssl-dev
+
+      - name: Install Rust (Tauri)
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo (Tauri)
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Format (Tauri)
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: cargo fmt --manifest-path app/src-tauri/Cargo.toml -- --check
+
+      - name: Clippy (Tauri)
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: cargo clippy --manifest-path app/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Test (Tauri)
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: cargo test --manifest-path app/src-tauri/Cargo.toml
+
+  config:
+    name: Agent config (Antigravity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate customizations
+        run: node scripts/check-agent-config.mjs
